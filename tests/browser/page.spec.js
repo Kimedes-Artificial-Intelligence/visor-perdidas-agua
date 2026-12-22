@@ -402,7 +402,7 @@ test('el filtro por operador "FCC AQUALIA" resalta sus municipios, da el recuent
   await expect(page.locator('#muLayer')).not.toHaveClass(/opf/);
 });
 
-// ---- Herramientas de venta (FWG-1870, Parte 6)
+// ---- Filtros y ficha de operador (FWG-1870, Parte 6)
 test('ficha de operador "FCC AQUALIA": municipios, población, pérdidas publicadas por fuente sin mezclar indicadores y exportación',async({page})=>{
   await openMu(page);
   await page.fill('#opq','FCC AQUALIA');
@@ -451,20 +451,14 @@ test('filtro de provincia y búsqueda por nombre: la provincia depende de la com
   await expect(page.locator('#panel h2')).toHaveText('Alcalá del Valle');
   await expect(page.locator('#muLayer .um.opm')).toHaveCount(1);
 });
-test('capa de prioridad comercial: quintiles, leyenda que dice que es un cálculo, ficha con sus factores y CSV con las entradas',async({page})=>{
+test('la edición pública no lleva índices comerciales de Kimedes, ni en la página ni en el CSV',async({page})=>{
   await openMu(page);
-  await layer(page,'pri');
-  await expect(page.locator('#legend')).toContainText('Índice Kimedes, calculado a partir de fuentes citadas');
-  await expect(page.locator('#legend')).toContainText('No es un dato publicado');
-  await expect(page.locator('#rankTitle')).toContainText('Prioridad comercial');
-  await expect(page.locator('#rank button').first().locator('.v')).toHaveText(/^Q5 · \d,\d{3}$/);
-  await page.evaluate(()=>pin('41091'));
-  await expect(page.locator('#panel')).toContainText('Prioridad comercial (Índice Kimedes)');
-  await expect(page.locator('#panel')).toContainText('Pérdidas (sin dato publicado)');
+  expect(await page.content()).not.toMatch(/prioridad comercial|indice_prioridad|PRI_W/i);
+  await expect(page.locator('#segMG button')).toHaveCount(4);
   const [dl]=await Promise.all([page.waitForEvent('download'),page.click('#csvBtn')]);
-  const csv=require('fs').readFileSync(await dl.path(),'utf8');
-  expect(csv.split('\r\n')[0]).toContain('indice_prioridad_kimedes;quintil_prioridad;factor_poblacion;factor_perdidas;factor_fibrocemento;factor_antiguedad_eiel;factor_modelo');
-  expect(csv.split('\r\n').length).toBe(8132);
+  const csv=require('fs').readFileSync(await dl.path(),'utf8').split('\r\n');
+  expect(csv[0]).toMatch(/calidad_dato;fase_eiel$/);
+  expect(csv.length).toBeGreaterThan(5000);
 });
 
 // ---- Vista internacional (FWG-1870, Parte 7)
@@ -516,13 +510,13 @@ test('al fijar un municipio o cambiar de capa, la URL guarda la vista, el munici
   await page.click('#rank button[data-k]');
   const k=await page.locator('#rank button.sel').getAttribute('data-k');
   await expect(page).toHaveURL(new RegExp(`#municipios/${k}/perdidas$`));
-  await page.click('#segMG button[data-g="pri"]');
-  await expect(page).toHaveURL(new RegExp(`#municipios/${k}/prioridad$`));
+  await page.click('#segMG button[data-g="est"]');
+  await expect(page).toHaveURL(new RegExp(`#municipios/${k}/estado$`));
   // Abrir el enlace copiado en otra pestaña lleva a la misma ficha
   const url=page.url();const p2=await page.context().newPage();await p2.setViewportSize({width:1360,height:1300});
   await p2.route(/^https?:/,r=>r.abort());await p2.goto(url);
   await expect(p2.locator('#panel h2')).toHaveText(await page.locator('#panel h2').innerText());
-  await expect(p2.locator('#segMG button[data-g="pri"]')).toHaveAttribute('aria-pressed','true');
+  await expect(p2.locator('#segMG button[data-g="est"]')).toHaveAttribute('aria-pressed','true');
 });
 test('un enlace con un código o una capa que no existen abre la vista sin romperse',async({page})=>{
   const errors=await openMu(page,'#municipios/99999/inventada');
@@ -616,7 +610,6 @@ test('el CSV escribe los números con coma decimal para Excel en español',async
   const lines=require('fs').readFileSync(await dl.path(),'utf8').replace(/^\ufeff/,'').trim().split('\r\n');
   const H=lines[0].split(';'),r=lines.find(l=>l.startsWith('07040;')).split(';');
   expect(r[H.indexOf('perdidas_pct')]).toBe('17,74');
-  expect(r[H.indexOf('indice_prioridad_kimedes')]).toMatch(/^\d,\d{4}$/);
 });
 test('un municipio de Catalunya con auditoría no muestra el motivo de "sin dato"',async({page})=>{
   await page.setViewportSize({width:1360,height:1300});await open(page,'dist','#catalunya');
@@ -659,4 +652,17 @@ test('un enlace a una compañía de Inglaterra abre la vista con Inglaterra eleg
   await expect(page.locator('#segINT button[data-c="en"]')).toHaveAttribute('aria-pressed','true');
   await expect(page.locator('#panel h2')).toHaveText('Cambridge Water');
   await expect(page.locator('#panel .hero .big')).toHaveText('71,42l');
+});
+
+test('vista Diputaciones: al elegir una se ven sus municipios, y un municipio abre su ficha con vuelta a la diputación',async({page})=>{
+  await open(page,'dist','#diputaciones/09');
+  await expect(page.locator('#panel h2')).toHaveText('Diputación de Burgos');
+  await expect(page.locator('#panel')).toContainText('371');
+  expect(await page.locator('#dipLayer .dp').count()).toBe(50);
+  await page.locator('#rank button').first().click();
+  await expect(page.locator('#panel [data-dip="09"]')).toBeVisible();
+  await page.locator('#panel [data-dip="09"]').click();
+  await expect(page.locator('#panel h2')).toHaveText('Diputación de Burgos');
+  await page.locator('#panel [data-dip=""]').click();
+  await expect(page.locator('#panel h2')).toHaveText('Diputaciones');
 });

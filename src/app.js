@@ -52,9 +52,11 @@ const pc=v=>v==null?"sin dato":es(v,1)+" %";
 const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
 
 // ================= estado =================
+// INTERNO: la edición interna añade sus datos y funciones al ensamblar (ver CONTRIBUTING.md); en la pública no existen
+const INTERNO=typeof CRM!=="undefined";const isMu=()=>level==="mu"||level==="dip";
 let level="eu", metric="nrw", esMetric="anr";
 const YRS=CC.years; let yi=YRS.length-1;
-const pinned={eu:"ES",es:"09",mu:"07040",cat:"08019",int:null}; let hovered=null;
+const pinned={eu:"ES",es:"09",mu:"07040",cat:"08019",dip:null,int:null}; let hovered=null;
 let rankAll=false, rankCc="";
 
 // ================= España (INE) =================
@@ -147,15 +149,6 @@ const QUAL={aca:"Auditoría publicada (ACA)",art63:"Publicado por el operador (a
   eielx:"EIEL, declarado por el ayuntamiento: con valores no redondeados",sistema:"Dato de todo el sistema del operador, no municipal",ib:"Estimación del Govern IB"};
 const QSHORT={aca:"ACA",art63:"operador",eiel5:"EIEL ×5",eielx:"EIEL",sistema:"sistema",ib:"Govern IB"};
 const umQual=id=>{const L=umLatest(id);if(!L)return null;return L.kind==="cat"?"aca":L.kind==="art63"?"art63":L.kind==="sistema"?"sistema":L.kind==="ib"?"ib":L.rnd===100?"eiel5":"eielx";};
-// Índice Kimedes de prioridad comercial (src/prioridad.js), calculado una vez para todos los municipios
-let PRI=null;
-function priAll(){if(PRI)return PRI;const P=percentiles(UM_IDS.map(id=>MUD[id][1])),m={};
-  UM_IDS.forEach((id,i)=>{const L=umLatest(id),e=esd(id),fase=e?(e.ry??e.y??null):null;
-    m[id]=Object.assign(priFactors({P:P[i],loss:L?L.v:null,fc:umFc(id),fase,gm:umGes(id)},PRI_W),{loss:L?L.v:null,fase,fc:umFc(id),gm:umGes(id)||"N"});});
-  const cuts=quintileCuts(UM_IDS.map(id=>m[id].idx));for(const id of UM_IDS)m[id].q=quintileOf(m[id].idx,cuts);
-  return PRI={m,cuts};}
-const PRI_COLORS=MU_BINS.map(b=>b[1]);
-LAYER.pri={has:()=>true,txt:"con índice de prioridad comercial (calculado)"};
 const umCount=k=>{const ids=UM_IDS.filter(LAYER[k].has);const pop=ids.reduce((a,id)=>a+MUD[id][1],0);
   return `${grp(ids.length)} de ${grp(UM_IDS.length)} municipios ${LAYER[k].txt} · ${es(pop/POP_ES*100,1)} % de la población de España`;};
 // Ciudades de 50.000 hab. o más (padrón INE 2025) con dato en la capa activa (FWG-1871, E.4), con enlace al detalle de fuentes
@@ -181,7 +174,6 @@ const FC_BINS=[[10,"#9fd3c0","< 10 %"],[20,"#f1d98a","10–20 %"],[30,"#eba25a",
 const binColor=(v,bins)=>bins.find(b=>v<b[0])[1];
 // Color de un municipio en la vista España según la capa elegida
 function umFill(id){if(colorBy==="ges")return gesColor(umGes(id));
-  if(colorBy==="pri")return PRI_COLORS[priAll().m[id].q-1];
   if(colorBy==="fc"){const v=umFc(id);return v==null?"":binColor(v,FC_BINS);}
   if(colorBy==="est"){const v=umRed(id);return v==null?"":binColor(v,FC_BINS);}
   const L=umLatest(id);return L?muColor(L.v):a63Other(id)?"url(#dotsOt)":"";}
@@ -287,6 +279,8 @@ const muLayer=$("#muLayer"),umEls={};let umHov,umSel;
   umHov=$("#umHov");umSel=$("#umSel");
 })();
 
+buildDip();
+
 // ================= Internacional: Italia (ISTAT) =================
 // INT.reg: {COD_REG: [trazado, nombre, inmessa hm3, erogata hm3, perdite %]}; INT.cap: {PRO_COM_T: [x, y, nombre, inmessa miles m3, erogata miles m3, perdite %, clase lineal, región]}
 const intLayer=$("#intLayer"),intEls={};
@@ -322,6 +316,9 @@ function binLabels(b,f){return [`< ${f(b[0])}`,...b.slice(0,-1).map((x,i)=>`${f(
 const LG_OPEN=()=>window.matchMedia("(min-width:700px)").matches?" open":"";
 function legend(){
   const L=$("#legend");
+  if(level==="dip"&&!dipSel())return dipLegend();
+  const level0=level;if(level==="dip")level="mu";try{legendOf(L);}finally{level=level0;}}
+function legendOf(L){
   if(level==="eu"){const m=M[metric];
     L.innerHTML=`<span class="t">${m.short} (${m.unit}) · EurEau 2026</span>`+binLabels(m.bins,m.fmt).map((l,i)=>`<span><i style="background:var(--c${i+1})"></i>${l}</span>`).join("")+`<span><i style="background:repeating-linear-gradient(45deg,var(--surface) 0 3px,var(--line) 3px 4px)"></i>sin dato</span>`;
     $("#hint").textContent="Gris rayado: miembro EurEau sin dato comparable. Blanco liso: fuera del alcance del informe. Clic en España para bajar a comunidades.";}
@@ -334,9 +331,6 @@ function legend(){
   else if(level==="mu"&&colorBy==="ges"){
     L.innerHTML=`<span class="t">Modelo de gestión del abastecimiento · ESF, EIEL y SINAC</span>`+GORD.map(k=>`<span><i style="background:${gesColor(k)}"></i>${GCAT[k][0]}</span>`).join("")+`<span><i style="background:var(--nodata)"></i>sin dato</span><span class="srcnote">Catalunya: ESF / Aigua és Vida. Resto: operador principal del SINAC si es una empresa mixta; si no, la gestión declarada en la EIEL (la de más longitud de red); sin EIEL, el tipo del operador principal del SINAC. El tipo de operador se asigna por su nombre con una tabla editable; si no hay patrón, queda sin clasificar.</span>`+gesSummary(UM_IDS,umGes);
     $("#hint").textContent="Rueda, pellizco o doble clic para acercar. Clic en un municipio para ver el origen del modelo, los operadores y todas las fuentes.";}
-  else if(level==="mu"&&colorBy==="pri"){const w=PRI_W;
-    L.innerHTML=`<span class="t">Prioridad comercial · Índice Kimedes, calculado a partir de fuentes citadas</span>`+PRI_COLORS.map((c,i)=>`<span><i style="background:${c}"></i>Q${i+1}${i===0?" (menor)":i===4?" (mayor)":""}</span>`).join("")+
-    `<span class="srcnote">No es un dato publicado. Índice = P × L × F × A × G, en quintiles de todos los municipios. P: percentil de población (INE 2025). L: pérdidas / ${w.perdidas.tope_pct} % (máx. 1); sin dato publicado, ${es(w.perdidas.sin_dato,2)}. F: ${es(w.fibrocemento.base,1)} + ${es(w.fibrocemento.pendiente,1)} × % de fibrocemento; sin dato EIEL, ${es(w.fibrocemento.sin_dato,2)}. A: ${es(w.antiguedad.base,1)} + ${es(w.antiguedad.pendiente,1)} × años desde la fase EIEL / ${w.antiguedad.anios_tope} (máx. 1); sin EIEL, ${es(w.antiguedad.sin_dato,2)}. G: privado ${es(w.modelo.V,1)}, mixto ${es(w.modelo.M,1)}, municipalizado ${es(w.modelo.P,1)}, vecinal ${es(w.modelo.C,1)}, otros ${es(w.modelo.O,1)}, sin dato ${es(w.modelo.N,1)}. Pesos editables en data/prioridad_pesos.json.</span>`;}
   else if(level==="mu"&&(colorBy==="fc"||colorBy==="est")){const fc=colorBy==="fc";
     L.innerHTML=`<span class="t">${fc?"Red de distribución en fibrocemento":"Red de distribución en estado malo o regular"} (% de la longitud) · EIEL</span>`+FC_BINS.map(b=>`<span><i style="background:${b[1]}"></i>${b[2]}</span>`).join("")+`<span><i style="background:var(--nodata)"></i>sin dato de la EIEL</span><span class="srcnote">EIEL: ${fc?"material":"estado"} declarado de cada tramo de la red de distribución, ponderado por su longitud. Comunidad de Madrid: EIEL fase 2023 de la IDEM (CC BY 4.0), sin las ciudades de 50.000 hab. o más. Sin dato en Catalunya, Baleares, País Vasco, Navarra y las provincias que no están en el visor nacional de la EIEL.</span>`;
     $("#hint").textContent="Rueda, pellizco o doble clic para acercar. En gris: la EIEL no cubre el municipio; no se estima nada.";}
@@ -349,7 +343,7 @@ function legend(){
 }
 function headerCtl(){
   document.querySelectorAll(".lvl button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.l===level));
-  $("#segEU").hidden=level!=="eu";$("#segES").hidden=level!=="es";$("#yearsel").hidden=level!=="es";$("#ccsel").hidden=level!=="mu";$("#segMG").hidden=level!=="mu"&&level!=="cat";$("#segINT").hidden=level!=="int";document.querySelectorAll("#segINT button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.c===intC));document.querySelectorAll("#segMG .esonly").forEach(b=>b.hidden=level!=="mu");document.querySelectorAll("#segMG button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.g===colorBy));$("#zoomCtl").hidden=level!=="mu";$("#mapSearch").hidden=level!=="mu";svg.classList.toggle("zoomable",level==="mu");
+  $("#segEU").hidden=level!=="eu";$("#segES").hidden=level!=="es";$("#yearsel").hidden=level!=="es";$("#ccsel").hidden=level!=="mu";$("#segMG").hidden=level!=="mu"&&level!=="cat";$("#segDIP").hidden=true;$("#segINT").hidden=level!=="int";document.querySelectorAll("#segINT button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.c===intC));document.querySelectorAll("#segMG .esonly").forEach(b=>b.hidden=level==="cat");document.querySelectorAll("#segMG button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.g===colorBy));$("#zoomCtl").hidden=!isMu();$("#mapSearch").hidden=!isMu();svg.classList.toggle("zoomable",isMu());
   document.querySelectorAll("#segEU button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.m===metric));
   document.querySelectorAll("#segES button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.m===esMetric));
   const A=$("#avg");
@@ -359,8 +353,9 @@ function headerCtl(){
   else if(level==="int"&&intC==="en"){A.innerHTML=`Inglaterra 2024-25 · Environment Agency`;}
   else if(level==="int"){A.innerHTML=`Italia 2022 <b>${pc(INT.it[2])}</b> perdite totali · ISTAT`;}
   else{A.innerHTML=`Cataluña 2024 <b>${pc(CAT_INE24)}</b> ANR · INE`;}
-  const C=$("#crumbs");const T={eu:"Europa",es:"España",mu:"Municipios",cat:"Catalunya",int:"Internacional"};const chain={eu:["eu"],es:["eu","es"],mu:["eu","es","mu"],cat:["eu","es","cat"],int:["eu","int"]}[level];
+  const C=$("#crumbs");const T={eu:"Europa",es:"España",dip:"Diputaciones",mu:"Municipios",cat:"Catalunya",int:"Internacional"};const chain={eu:["eu"],es:["eu","es"],mu:["eu","es","mu"],dip:["eu","es","dip"],cat:["eu","es","cat"],int:["eu","int"]}[level];
   C.innerHTML=chain.map(l=>[l,T[l]]).map(([l,t],i)=>`${i?'<span class="sep">/</span>':''}<button data-l="${l}" ${l===level?'aria-current="page"':''}>${t}</button>`).join("");
+  if(level==="dip")return dipHeader();
   $("#maphead").textContent=level==="eu"?"ETRS89-LAEA · EurEau 2026":level==="es"?`Comunidades autónomas · INE ${YRS[yi]}`:level==="mu"?umCount(colorBy):level==="int"?(intC==="en"?`Inglaterra · ${Object.values(INT.en.cia).filter(c=>c[4]!=null).length} compañías de agua con dato · Environment Agency 2024-25`:"Italia · 20 regiones y 109 capitales de provincia · ISTAT 2022"):"947 municipios · auditorías 2022-2024 (ACA y operadores)";
   if(level==="mu")$("#maphead").innerHTML=`${esc(umCount(colorBy))}<span class="cov50">${esc(umCount50(colorBy))} · <a href="${SRC_MD}" target="_blank" rel="noopener">fuentes y cobertura</a></span>`;
 }
@@ -368,11 +363,11 @@ function paintMun(){
   for(const [id,e] of Object.entries(muEls)){let f="";
     if(colorBy==="ges")f=gesColor(gesOf(id));else{const L=muLatest(id);f=L?muColor(L.v):"";}
     e.style.fill=f;}
-  const F=umFilt();
+  const F=level==="dip"?null:umFilt();
   for(const [id,e] of Object.entries(umEls)){e.style.fill=umFill(id);e.classList.toggle("opm",!!F&&F.has(id));}
   muLayer.classList.toggle("opf",!!F);
   muLayer.querySelectorAll(".umlow,.umdecl,.umop").forEach(e=>e.style.display=colorBy==="loss"?"":"none");}
-function paint(){paintEU();paintES();paintMun();paintInt();legend();headerCtl();renderRank();renderPanel();marks();}
+function paint(){paintDip();paintEU();paintES();paintMun();paintInt();legend();headerCtl();renderRank();renderPanel();marks();}
 
 // Lleva un elemento al frente del SVG. Re-insertar un nodo lo desenfoca, así que el que tiene el foco de teclado no se mueve
 function front(e){if(document.activeElement!==e)e.parentNode.appendChild(e);}
@@ -385,8 +380,9 @@ function marks(){
   for(const e of muLayer.querySelectorAll("circle.um.act,circle.um.hov"))e.classList.remove("act","hov");
   for(const [k,e] of Object.entries(intEls)){e.classList.toggle("act",level==="int"&&k===pinned.int);e.classList.toggle("hov",level==="int"&&k===hovered&&k!==pinned.int);}
   if(level==="int")for(const k of [hovered,pinned.int])if(k&&intEls[k]&&k[0]==="c")front(intEls[k]);
-  const hl=(p,k,cls)=>{const d=level==="mu"&&k&&MUN.mu[k];p.setAttribute("d",d||"");if(level==="mu"&&k&&!d&&umEls[k])umEls[k].classList.add(cls);};
-  hl(umHov,hovered!==pinned.mu?hovered:null,"hov");hl(umSel,pinned.mu,"act");
+  const hl=(p,k,cls)=>{const d=isMu()&&k&&MUN.mu[k];p.setAttribute("d",d||"");if(isMu()&&k&&!d&&umEls[k])umEls[k].classList.add(cls);};
+  const pk=pinned[level==="dip"?"dip":"mu"];hl(umHov,hovered!==pk?hovered:null,"hov");hl(umSel,pk,"act");
+  for(const [p,e] of Object.entries(dipEls))e.classList.toggle("hov",level==="dip"&&p===hovered&&p!==dipSel());if(level==="dip"&&hovered&&dipEls[hovered])front(dipEls[hovered]);
   if(level==="eu"){if(hovered&&els[hovered])front(els[hovered][0]);if(pinned.eu&&els[pinned.eu])front(els[pinned.eu][0]);}
   if(level==="es"){for(const c of [hovered,pinned.es])if(c&&rEls[c])for(const e of rEls[c])front(e);}
   document.querySelectorAll("#rank button").forEach(b=>{b.classList.toggle("sel",b.dataset.k===pinned[level]);b.classList.toggle("hov",b.dataset.k===hovered);});
@@ -406,8 +402,6 @@ function opIds(q){q=opNorm(q);if(q.length<2)return null;const hit=new Set(OPN_NO
 const GSHORT={P:"Público",M:"Mixta",V:"Privada",C:"Vecinal",O:"Otros"};
 const RANK_LAYER={
   loss:{title:"Pérdidas por municipio en España (%, último dato publicado)",note:"Línea vertical: España, INE 2024. "+UM_NOTE,v:id=>umLatest(id).v,avg:null,fmt:()=>x=>es(x,1),extra:id=>`<span class="yr">${umLatest(id).y} · ${QSHORT[umQual(id)]}</span>`},
-  pri:{title:"Prioridad comercial por municipio (Índice Kimedes, calculado a partir de fuentes citadas)",note:"Índice = población × pérdidas (o ausencia de dato) × fibrocemento × antigüedad de la EIEL × modelo de gestión, con los pesos de data/prioridad_pesos.json. Es un cálculo de Kimedes, no un dato publicado.",
-    v:id=>priAll().m[id].idx,avg:null,fmt:id=>()=>`Q${priAll().m[id].q} · ${es(priAll().m[id].idx,3)}`,extra:()=>""},
   ges:{title:"Municipios por modelo de gestión (ordenados por población)",note:"Barra: población (INE 2025). Color: modelo de gestión.",v:id=>MUD[id][1],avg:null,fmt:id=>()=>GSHORT[umGes(id)],extra:()=>""},
   fc:{title:"Red de distribución en fibrocemento por municipio (% de la longitud, EIEL)",note:"Material declarado de cada tramo en la EIEL.",v:umFc,avg:null,fmt:()=>x=>x+" %",extra:id=>`<span class="yr">${esd(id).ry}</span>`},
   est:{title:"Red de distribución en estado malo o regular por municipio (% de la longitud, EIEL)",note:"Estado declarado de cada tramo en la EIEL.",v:umRed,avg:null,fmt:()=>x=>x+" %",extra:id=>`<span class="yr">${esd(id).ry}</span>`}};
@@ -423,16 +417,18 @@ function setOp(q){opQuery=q.trim();opMatch=opIds(opQuery);rankAll=false;
   else{const pop=[...opMatch].reduce((a,id)=>a+MUD[id][1],0);C.textContent=opMatch.size?`${grp(opMatch.size)} municipios · ${grp(pop)} hab. (padrón 2025)`:"Ningún municipio";}
   paintMun();renderRank();marks();renderPanel();}
 // CSV del ranking filtrado (todas las filas, no solo las visibles), con punto y coma y BOM para Excel
-function exportCsv(ids=umRankIds()){
+function exportCsv(ids=umRankIds(),name=null){
   // Números con coma decimal: el archivo es para Excel en español (separador ; y BOM)
   const dc=v=>v==null||v===""?"":String(v).replace(".",",");
   const q=v=>{v=typeof v==="number"?dc(v):v==null?"":String(v);return /[;"\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;};
-  const H=["codigo_ine","municipio","provincia","comunidad","poblacion_ine_2025","perdidas_pct","anio_perdidas","fuente_perdidas","modelo_gestion","origen_modelo","operador_principal_sinac","pct_poblacion_operador","tipo_operador","fibrocemento_pct","estado_malo_regular_pct","km_red_eiel","indicadores_operador_art63","calidad_dato","indice_prioridad_kimedes","quintil_prioridad","factor_poblacion","factor_perdidas","factor_fibrocemento","factor_antiguedad_eiel","factor_modelo","fase_eiel"];
+  const H=["codigo_ine","municipio","provincia","comunidad","poblacion_ine_2025","perdidas_pct","anio_perdidas","fuente_perdidas","modelo_gestion","origen_modelo","operador_principal_sinac","pct_poblacion_operador","tipo_operador","fibrocemento_pct","estado_malo_regular_pct","km_red_eiel","indicadores_operador_art63","calidad_dato","fase_eiel"];
   const rows=ids.map(id=>{const L=umLatest(id),e=esd(id)||{ops:[]},k=umGes(id),o=e.ops&&e.ops[0];
     return [id,MUD[id][0],PROV[id.slice(0,2)][0],ccName(umCC(id)),MUD[id][1],L?L.v:"",L?L.y:"",L?L.src:"",k?GCAT[k][0]:"",k?(MU[id]?GSRC.f:GSRC[e.gs]):"",o?o.n+(o.resp?" (responsable)":""):"",o?o.p:"",o&&!o.resp?OPTYPE[o.t]:"",e.fc??"",umRed(id)??"",e.km??"",(A63.m[id]||[]).map(r=>`${A63_IND[r[0]]} ${r[1]}${r[2]==="%"?" %":""} (${r[3]})`).join(" · "),umQual(id)?QUAL[umQual(id)]:"",
-      ...(p=>[dc(p.idx.toFixed(4)),"Q"+p.q,dc(p.P.toFixed(4)),dc(p.L.toFixed(4)),dc(p.F.toFixed(4)),dc(p.A.toFixed(4)),p.G,p.fase??""])(priAll().m[id])].map(q).join(";");});
-  const blob=new Blob(["\ufeff"+[H.join(";"),...rows].join("\r\n")],{type:"text/csv;charset=utf-8"});
-  const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=`municipios_${colorBy}${rankCc?"_"+rankCc:""}.csv`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000);}
+      e.ry??e.y??""].map(q).join(";");});
+  const file=(name||`municipios_${colorBy}${rankCc?"_"+rankCc:""}`)+".csv",csv="\ufeff"+[H.join(";"),...rows].join("\r\n");
+  if(typeof saveFile==="function")return saveFile(file,csv);
+  const blob=new Blob([csv],{type:"text/csv;charset=utf-8"});
+  const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=file;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000);}
 
 // ================= ranking =================
 function rankRow(k,n,label,v,max,avg,col,fmt,extra=""){
@@ -440,8 +436,9 @@ function rankRow(k,n,label,v,max,avg,col,fmt,extra=""){
   <span class="b">${v==null?"":`<span style="width:${(v/max*100).toFixed(1)}%;background:${col}"></span>`}${avg!=null?`<span class="avgline" style="left:${(avg/max*100).toFixed(1)}%"></span>`:""}</span>
   <span class="v ${v==null?"na":""}">${v==null?"sin dato":fmt(v)}${extra}</span></button>`;}
 function renderRank(){
-  const R=$("#rank");R.classList.toggle("mun",level==="cat"||level==="mu"||level==="int");$("#rankCtl").hidden=level!=="cat"&&level!=="mu";$("#rankMore").hidden=true;
+  const R=$("#rank");R.classList.remove("txt");R.classList.toggle("mun",level==="cat"||level==="mu"||level==="int"||level==="dip");$("#rankCtl").hidden=level!=="cat"&&level!=="mu";$("#rankMore").hidden=true;
   $("#onlyWrap").hidden=level!=="cat";$("#rankCcWrap").hidden=level!=="mu";$("#rankEs").hidden=level!=="mu";
+  if(level==="dip")return rankDip(R);
   if(level==="eu"){const m=M[metric];
     const rows=Object.keys(D).sort((a,b)=>{const va=val(a),vb=val(b);if(va==null)return 1;if(vb==null)return -1;return vb-va;});
     const max=Math.max(...rows.map(c=>val(c)||0));let n=0;
@@ -485,9 +482,10 @@ function cmpBars(items){const max=Math.max(...items.map(x=>x[1]||0))*1.15||1;
 function renderPanel(){const P=$("#panel");const k=hovered||pinned[level];
   if(level==="mu"&&!k&&opMatch&&opMatch.size)return panelOp(P);
   if(level==="int")return panelInt(P,k);
+  if(level==="dip"&&!k)return panelDip(P,null);
   if(!k){P.innerHTML=`<p class="empty">${level==="cat"?"Selecciona un municipio en el mapa o en el ranking.":"Selecciona un elemento en el mapa o en el ranking."}</p>`;return;}
   const chip=`<span class="chip ${k===pinned[level]?"pin":""}">${k===pinned[level]?"Fijado":"Vista previa"}</span>`;
-  if(level==="eu")return panelEU(P,k,chip);if(level==="es")return panelES(P,k,chip);if(level==="mu")return panelUM(P,k,chip);return panelMU(P,k,chip);}
+  if(level==="eu")return panelEU(P,k,chip);if(level==="es")return panelES(P,k,chip);if(level==="dip")return panelDip(P,k,chip);if(level==="mu")return panelUM(P,k,chip);return panelMU(P,k,chip);}
 function panelEU(P,c,chip){const d=D[c],m=M[metric],v=val(c);
   const src=(c==="ES"&&metric==="nrw")?"INE 2024":(v==null?"Sin dato comparable en EurEau 2026":"EurEau 2026");
   const vol=c==="ES"?"984":(d[3]!=null&&d[6]!=null)?grp(d[3]/100*d[6]):null;
@@ -569,16 +567,12 @@ function mitBlock(id){const r=A63.mt.m[id];if(!r)return "";
 function a63Block(id){const R=A63.m[id];if(!R)return "";
   return `<div><h3>Publicado por el operador (art. 63.2 RD 3/2023)</h3><dl>${R.map(r=>row(`${A63_IND[r[0]]} ${r[3]}`,r[2]==="%"?es(r[1],2).replace(/,?0+$/,""):es(r[1],2),r[2]==="%"?"%":esc(r[2]))).join("")}</dl>
   <p class="srcline">${esc(R[0][4])} · ${R.map(r=>esc(r[6])).filter((x,i,a)=>a.indexOf(x)===i).join(" · ")} · <a href="${esc(R[0][5])}" target="_blank" rel="noopener">documento del operador</a>. Cifras transcritas tal como se publican; no se calcula ninguna.</p></div>`;}
-const PRINT_BTN=`<div class="ctas noprint"><button class="cta" type="button" data-print>Imprimir ficha</button></div>`;
-// Índice de prioridad comercial con sus factores, para que se vea de dónde sale
-function priBlock(id){const p=priAll().m[id];const f=x=>es(x,2);
-  return `<div><h3>Prioridad comercial (Índice Kimedes)</h3><dl>${row("Índice y quintil",`${es(p.idx,3)} · Q${p.q}`)}${row("Población (percentil)",f(p.P))}${row(`Pérdidas${p.loss==null?" (sin dato publicado)":""}`,f(p.L))}${row(`Fibrocemento${p.fc==null?" (sin dato EIEL)":""}`,f(p.F))}${row(`Antigüedad de la EIEL${p.fase==null?" (sin EIEL)":" (fase "+p.fase+")"}`,f(p.A))}${row(`Modelo de gestión (${GCAT[p.gm][0].toLowerCase()})`,f(p.G))}</dl>
-  <p class="srcline">Calculado por Kimedes a partir de las fuentes de esta ficha, con los pesos de data/prioridad_pesos.json. No es un dato publicado.</p></div>`;}
+const PRINT_BTN=INTERNO?"":`<div class="ctas noprint"><button class="cta" type="button" data-print>Imprimir ficha</button></div>`;
 function panelUM(P,id,chip){const r=MUD[id];if(!r){P.innerHTML="";return;}const c=umCC(id),L=umLatest(id),prov=PROV[id.slice(0,2)][0],ine=ccINE(c);
   const head=`<div class="ph"><div><h2>${esc(r[0])}</h2><span class="code">INE ${id} · ${esc(prov===ccName(c)?prov:prov+" · "+ccName(c))} · ${grp(r[1])} hab. (INE 2025)</span></div>${chip}</div>`;
   const muni=`<div><h3>Municipio</h3><dl>${row("Código INE",id)}${row("Provincia",esc(prov))}${row("Comunidad",esc(ccName(c)))}${row("Población (INE, 1/1/2025)",grp(r[1]))}</dl></div>`;
   // Gestión, operadores y red: en todas las comunidades; en Catalunya, además, la ficha de ESF
-  const rest=muni+mitBlock(id)+(MU[id]?gesBlock(id):gesBlockES(id))+opsBlock(id)+redBlock(id)+priBlock(id)+srcList(umSources(id,L),id)+PRINT_BTN;
+  const rest=muni+mitBlock(id)+(MU[id]?gesBlock(id):gesBlockES(id))+opsBlock(id)+redBlock(id)+srcList(umSources(id,L),id)+PRINT_BTN;
   if(!L&&A63.m[id]){const r=A63.m[id][0];
     P.innerHTML=head+`<div class="hero"><span class="lbl">Indicador publicado por el operador</span><span class="big">${es(r[1],2).replace(/,?0+$/,"")}<small>${r[2]==="%"?"%":""}</small></span><span class="src">${esc(A63_IND[r[0]])} · ${r[3]} · ${esc(r[4])} · <a href="${esc(r[5])}" target="_blank" rel="noopener">documento</a></span></div>
     <p class="note warn">El indicador «${esc(A63_IND[r[0]])}» no es un porcentaje de pérdidas: no se pinta en la escala de pérdidas ni se convierte (100 menos el rendimiento sería un valor calculado por Kimedes, no publicado).</p>${a63Block(id)}`+rest;return;}
@@ -683,6 +677,7 @@ function showTip(html,x,y){tip.innerHTML=html;tip.hidden=false;placeTip(x,y);}
 const hideTip=()=>{tip.hidden=true};
 const rel=e=>{const r=box.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top]};
 function tipFor(k){
+  if(level==="dip")return dipTip(k);
   if(level==="int"){const o=intRow(k);if(o.kind==="e")return `<b>${esc(o.e[1])}</b><span>${o.e[4]==null?"Sin dato publicado por la Environment Agency":"Fugas: "+es(o.e[4],2)+" l por propiedad y día · EA 2024-25"}</span><span class="tn">Compañía de agua · Inglaterra</span>`;
     if(o.kind==="r")return `<b>${esc(o.r[1])}</b><span>Perdite totali: ${es(o.r[4],1)} % · ISTAT 2022</span><span class="tn">Región</span>`;
     return `<b>${esc(o.c[2])}</b><span>Perdite totali: ${es(o.c[5],1)} % · ISTAT 2022</span><span class="tn">Capital de provincia (comune capoluogo)</span>`;}
@@ -703,26 +698,26 @@ function tipFor(k){
 // ================= zoom y niveles =================
 const FULL=[0,0,760,700];let curVB=FULL.slice(),anim=null;
 const reduce=()=>window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-const VB={eu:FULL,es:ESP.vb,mu:MUN.vb,cat:CAT.vb,get int(){return intC==="en"?INT.en.vb:INT.vb;}};
+const VB={eu:FULL,es:ESP.vb,mu:MUN.vb,dip:MUN.vb,cat:CAT.vb,get int(){return intC==="en"?INT.en.vb:INT.vb;}};
 function sizeLabels(){const s=svg.getBoundingClientRect().width/curVB[2];const fs=(10/s).toFixed(3);catLayer.querySelectorAll(".mlab").forEach(e=>e.setAttribute("font-size",fs));}
 const hatchMu=$("#hatchMu"),hatchDe=$("#hatchDe"),hatchOp=$("#hatchOp"),hatchSy=$("#hatchSy"),dotsOt=$("#dotsOt");
 // El rayado de la vista por municipio mantiene el mismo grosor en pantalla con cualquier zoom
 function setVB(v){curVB=v;svg.setAttribute("viewBox",v.map(n=>n.toFixed(3)).join(" "));const k=(v[2]/MUN.vb[2]).toFixed(4);hatchMu.setAttribute("patternTransform",`rotate(45) scale(${k})`);hatchOp.setAttribute("patternTransform",`scale(${k})`);hatchSy.setAttribute("patternTransform",`scale(${k})`);dotsOt.setAttribute("patternTransform",`scale(${k})`);hatchDe.setAttribute("patternTransform",`rotate(-45) scale(${k})`);}
-function layerVis(o){for(const [L,v] of [[espLayer,o.es],[muLayer,o.mu||0],[catLayer,o.cat],[intLayer,o.int||0]]){L.toggleAttribute("hidden",v<=0);L.setAttribute("opacity",v.toFixed(3));}}
+function layerVis(o){for(const [L,v] of [[espLayer,o.es],[muLayer,o.mu||0],[$("#dipLayer"),o.dip||0],[catLayer,o.cat],[intLayer,o.int||0]]){L.toggleAttribute("hidden",v<=0);L.setAttribute("opacity",v.toFixed(3));}}
 function setLevel(l,animate=true,vb=null){
-  if(!VB[l])l="eu";level=l;if(l==="cat"&&(colorBy==="fc"||colorBy==="est"||colorBy==="pri"))colorBy="loss";hovered=null;hideTip();rankAll=false;
+  if(!VB[l])l="eu";level=l;if(l==="cat"&&(colorBy==="fc"||colorBy==="est"))colorBy="loss";hovered=null;hideTip();rankAll=false;
   g.classList.toggle("dim",l!=="eu");dots.classList.toggle("dim",l!=="eu");
-  const from=curVB.slice(),to=vb||VB[l],start={es:+espLayer.getAttribute("opacity"),mu:+muLayer.getAttribute("opacity"),cat:+catLayer.getAttribute("opacity"),int:+intLayer.getAttribute("opacity")},end={es:l==="es"?1:0,mu:l==="mu"?1:0,cat:l==="cat"?1:0,int:l==="int"?1:0};
+  const from=curVB.slice(),to=vb||VB[l],start={es:+espLayer.getAttribute("opacity"),mu:+muLayer.getAttribute("opacity"),dip:+$("#dipLayer").getAttribute("opacity"),cat:+catLayer.getAttribute("opacity"),int:+intLayer.getAttribute("opacity")},end={es:l==="es"?1:0,mu:muOn()?1:0,dip:l==="dip"?1:0,cat:l==="cat"?1:0,int:l==="int"?1:0};
   cancelAnimationFrame(anim);const t0=performance.now(),DUR=(animate&&!reduce())?750:0;
-  espLayer.removeAttribute("hidden");muLayer.removeAttribute("hidden");catLayer.removeAttribute("hidden");intLayer.removeAttribute("hidden");
+  espLayer.removeAttribute("hidden");muLayer.removeAttribute("hidden");$("#dipLayer").removeAttribute("hidden");catLayer.removeAttribute("hidden");intLayer.removeAttribute("hidden");
   const step=now=>{const k=DUR?Math.min(1,(now-t0)/DUR):1,e=k<.5?4*k*k*k:1-Math.pow(-2*k+2,3)/2;
     setVB(from.map((v,i)=>v+(to[i]-v)*e));
     const fade=x=>Math.min(1,Math.max(0,x));
     const mix=c=>start[c]+(end[c]-start[c])*fade(end[c]?(k-.5)/.5:k/.4);
-    layerVis({es:mix("es"),mu:mix("mu"),cat:mix("cat"),int:mix("int")});
+    layerVis({es:mix("es"),mu:mix("mu"),dip:mix("dip"),cat:mix("cat"),int:mix("int")});
     sizeLabels();if(k<1)anim=requestAnimationFrame(step);};
   anim=requestAnimationFrame(step);
-  svg.setAttribute("aria-label",l==="eu"?"Mapa de Europa por pérdidas de agua":l==="es"?"Mapa de España por comunidades autónomas":l==="mu"?"Mapa de España por municipios":l==="int"?(intC==="en"?"Mapa de Inglaterra por compañías de agua":"Mapa de Italia por regiones y capitales de provincia"):"Mapa de Catalunya por municipios");
+  svg.setAttribute("aria-label",l==="eu"?"Mapa de Europa por pérdidas de agua":l==="es"?"Mapa de España por comunidades autónomas":l==="mu"?"Mapa de España por municipios":l==="dip"?"Mapa de España por diputaciones":l==="int"?(intC==="en"?"Mapa de Inglaterra por compañías de agua":"Mapa de Italia por regiones y capitales de provincia"):"Mapa de Catalunya por municipios");
   syncHash();
   store.set("lv",l);paint();
 }
@@ -740,10 +735,10 @@ function vbFor(code){const bs=(code==="CM"?["18","19"]:[code]).map(c=>MUN.cb[c])
   let x0=Math.min(...bs.map(b=>b[0])),y0=Math.min(...bs.map(b=>b[1])),x1=Math.max(...bs.map(b=>b[0]+b[2])),y1=Math.max(...bs.map(b=>b[1]+b[3]));
   const p=Math.max(x1-x0,y1-y0)*.06;return [x0-p,y0-p,x1-x0+2*p,y1-y0+2*p];}
 function goMu(code){const v=code?vbFor(code):MUN.vb.slice();$("#ccgo").value=code&&code!=="CM"?code:"";if(level!=="mu")setLevel("mu",true,v);else animVB(v,500);}
-svg.addEventListener("wheel",e=>{if(level!=="mu")return;e.preventDefault();zoomAt(svgPt(e.clientX,e.clientY),Math.exp(-Math.max(-300,Math.min(300,e.deltaY*(e.deltaMode===1?33:1)))*.002));hideTip();},{passive:false});
-svg.addEventListener("pointerdown",e=>{if(level!=="mu"||(e.pointerType==="mouse"&&e.button!==0))return;pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+svg.addEventListener("wheel",e=>{if(!isMu())return;e.preventDefault();zoomAt(svgPt(e.clientX,e.clientY),Math.exp(-Math.max(-300,Math.min(300,e.deltaY*(e.deltaMode===1?33:1)))*.002));hideTip();},{passive:false});
+svg.addEventListener("pointerdown",e=>{if(!isMu()||(e.pointerType==="mouse"&&e.button!==0))return;pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
   if(pts.size===1)drag={x:e.clientX,y:e.clientY,moved:false,id:e.pointerId};});
-svg.addEventListener("pointermove",e=>{if(level!=="mu"||!pts.has(e.pointerId))return;const prev=pts.get(e.pointerId);
+svg.addEventListener("pointermove",e=>{if(!isMu()||!pts.has(e.pointerId))return;const prev=pts.get(e.pointerId);
   if(pts.size===2){const [a,b]=[...pts.values()];const other=a===prev?b:a;const d0=Math.hypot(prev.x-other.x,prev.y-other.y),d1=Math.hypot(e.clientX-other.x,e.clientY-other.y);
     pts.set(e.pointerId,{x:e.clientX,y:e.clientY});if(d0>0&&d1>0){zoomAt(svgPt((e.clientX+other.x)/2,(e.clientY+other.y)/2),d1/d0);if(drag)drag.moved=true;}hideTip();return;}
   pts.set(e.pointerId,{x:e.clientX,y:e.clientY});if(!drag)return;
@@ -754,7 +749,7 @@ const endPtr=e=>{if(!pts.has(e.pointerId))return;pts.delete(e.pointerId);if(drag
   if(pts.size===0){drag=null;svg.classList.remove("dragging");}};
 svg.addEventListener("pointerup",endPtr);svg.addEventListener("pointercancel",endPtr);
 document.querySelectorAll("#zoomCtl button").forEach(b=>b.addEventListener("click",()=>{const c=new DOMPoint(curVB[0]+curVB[2]/2,curVB[1]+curVB[3]/2);
-  if(b.dataset.z==="in")zoomAt(c,2,true);else if(b.dataset.z==="out")zoomAt(c,.5,true);else{$("#ccgo").value="";animVB(MUN.vb.slice(),400);}}));
+  if(b.dataset.z==="in")zoomAt(c,2,true);else if(b.dataset.z==="out")zoomAt(c,.5,true);else{$("#ccgo").value="";if(level==="dip"&&dipSel())openDip(null);else animVB(MUN.vb.slice(),400);}}));
 {const sel=$("#ccgo");sel.innerHTML=`<option value="">España completa</option>`+Object.keys(MUN.cb).sort((a,b)=>ccName(a).localeCompare(ccName(b),"es")).map(c=>`<option value="${c}">${esc(ccName(c))}</option>`).join("");
   sel.addEventListener("change",()=>goMu(sel.value));}
 {const sel=$("#rankCc");const cs=[...new Set(UM_IDS.map(umCC))].sort((a,b)=>ccName(a).localeCompare(ccName(b),"es"));
@@ -780,19 +775,19 @@ $("#csvBtn").addEventListener("click",()=>exportCsv());
 // ================= enlaces para compartir (FWG-1871, E.1) =================
 // #<vista>[/<clave>][/<capa>]: la vista, el elemento fijado por el usuario y la capa activa (p. ej. #municipios/46250/perdidas),
 // para que un enlace pegado en un correo abra la misma ficha. Sin selección del usuario, solo la vista, como antes.
-const VIEW_SLUG={eu:"europa",es:"espana",mu:"municipios",cat:"catalunya",int:"internacional"},SLUG_VIEW=Object.fromEntries(Object.entries(VIEW_SLUG).map(([k,v])=>[v,k]));
-const LAYER_SLUG={loss:"perdidas",ges:"gestion",fc:"fibrocemento",est:"estado",pri:"prioridad"},SLUG_LAYER=Object.fromEntries(Object.entries(LAYER_SLUG).map(([k,v])=>[v,k]));
+const VIEW_SLUG={eu:"europa",es:"espana",dip:"diputaciones",mu:"municipios",cat:"catalunya",int:"internacional"},SLUG_VIEW=Object.fromEntries(Object.entries(VIEW_SLUG).map(([k,v])=>[v,k]));
+const LAYER_SLUG={loss:"perdidas",ges:"gestion",fc:"fibrocemento",est:"estado"},SLUG_LAYER=Object.fromEntries(Object.entries(LAYER_SLUG).map(([k,v])=>[v,k]));
 const chosen={};
-const layerOk=(l,g)=>l==="mu"||(l==="cat"&&(g==="loss"||g==="ges"));
-const keyOk=(l,k)=>l==="mu"?!!MUD[k]:l==="cat"?!!MU[k]:l==="es"?!!CC.r[k]:l==="eu"?!!D[k]:l==="int"?!!(k[0]==="r"?INT.reg[k.slice(1)]:k[0]==="e"?INT.en.cia[k.slice(1)]:k[0]==="c"&&INT.cap[k.slice(1)]):false;
+const layerOk=(l,g)=>l==="mu"||l==="dip"||(l==="cat"&&(g==="loss"||g==="ges"));
+const keyOk=(l,k)=>l==="dip"?!!DIP.prov[k]&&!!MUN.pv[k]||!!MUD[k]&&!!MUN.pv[k.slice(0,2)]:l==="mu"?!!MUD[k]:l==="cat"?!!MU[k]:l==="es"?!!CC.r[k]:l==="eu"?!!D[k]:l==="int"?!!(k[0]==="r"?INT.reg[k.slice(1)]:k[0]==="e"?INT.en.cia[k.slice(1)]:k[0]==="c"&&INT.cap[k.slice(1)]):false;
 function hashFor(){const k=chosen[level]&&pinned[level];const p=[VIEW_SLUG[level]];if(k)p.push(encodeURIComponent(k));
   if(layerOk(level,colorBy)&&(k||colorBy!=="loss"))p.push(LAYER_SLUG[colorBy]);
   if(level==="int"&&intC==="en"&&!k)p.push("inglaterra");
-  return level==="eu"&&p.length===1?location.pathname+location.search:"#"+p.join("/");}
+  return level==="eu"&&p.length===1&&!INTERNO?location.pathname+location.search:"#"+p.join(INTERNO?"-":"/");}
 function syncHash(){try{history.replaceState(null,"",hashFor())}catch(e){}}
 // Lee el hash; lo que no se reconoce se ignora y se abre la vista de Europa, como antes
-function parseHash(h){const seg=h.replace(/^#/,"").split("/").map(x=>{try{return decodeURIComponent(x)}catch(e){return ""}});
-  const l=SLUG_VIEW[seg[0]]||"eu";let key=null,layer=null;
+function parseHash(h){const seg=h.replace(/^#/,"").split(INTERNO?/[\/-]/:"/").map(x=>{try{return decodeURIComponent(x)}catch(e){return ""}});
+  const l=SLUG_VIEW[seg[0]]||(INTERNO?"dip":"eu");let key=null,layer=null;
   let intc=null;
   for(const x of seg.slice(1)){if(SLUG_LAYER[x]&&layerOk(l,SLUG_LAYER[x]))layer=SLUG_LAYER[x];else if(l==="int"&&x==="inglaterra")intc="en";else if(x&&keyOk(l,x))key=x;}
   if(l==="int"&&key)intc=key[0]==="e"?"en":"it";
@@ -802,7 +797,7 @@ function muBox(id){const e=umEls[id];if(!e)return null;const b=e.getBBox(),k=e.t
   const w=Math.max(b.width*k,b.height*k,MUN.vb[2]/40)*4,cx=(b.x+b.width/2)*k,cy=(b.y+b.height/2)*k,h=w*MUN.vb[3]/MUN.vb[2];
   return [cx-w/2,cy-h/2,w,h];}
 function focusMu(id,animate=true){const v=muBox(id);if(!v)return;if(level!=="mu"){setLevel("mu",animate,clampVB(v));}else if(animate)animVB(v,500);else{cancelAnimationFrame(anim);setVB(clampVB(v));}}
-function openKey(k,animate=true){if(level==="mu")focusMu(k,animate);pin(k);}
+function openKey(k,animate=true){if(level==="dip")return openDip(k,animate);if(level==="mu")focusMu(k,animate);pin(k);}
 
 // ================= buscador de municipios sobre el mapa (FWG-1871, E.2) =================
 // Por nombre sin acentos o por código INE; al elegir, el mapa se acerca y la ficha queda fijada
@@ -832,17 +827,17 @@ window.addEventListener("afterprint",()=>document.documentElement.classList.remo
 document.addEventListener("click",e=>{if(e.target.closest("[data-print]"))printCard();});
 
 // ================= eventos =================
-const keyOf=t=>{if(level==="int"){const e=t.closest("[data-it]");return e?e.dataset.it:null;}if(level==="mu"){const e=t.closest("[data-u]");return e?e.dataset.u:null;}if(level==="eu"){const e=t.closest("[data-c]");return e?e.dataset.c:null;}if(level==="es"){const e=t.closest("[data-r]");return e?ccCode(e.dataset.r):null;}const e=t.closest("[data-m]");return e?e.dataset.m:null;};
+const keyOf=t=>{if(level==="int"){const e=t.closest("[data-it]");return e?e.dataset.it:null;}if(level==="dip"){const e=t.closest("[data-p],[data-u]");return e?e.dataset.p||(e.dataset.u.startsWith(dipSel()||"-")?e.dataset.u:null):null;}if(level==="mu"){const e=t.closest("[data-u]");return e?e.dataset.u:null;}if(level==="eu"){const e=t.closest("[data-c]");return e?e.dataset.c:null;}if(level==="es"){const e=t.closest("[data-r]");return e?ccCode(e.dataset.r):null;}const e=t.closest("[data-m]");return e?e.dataset.m:null;};
 function setHover(k){if(hovered===k)return;hovered=k;marks();renderPanel();}
-function pin(k){pinned[level]=k;chosen[level]=true;hovered=null;marks();renderPanel();syncHash();
+function pin(k){if(level==="dip")return openDip(k);pinned[level]=k;chosen[level]=true;hovered=null;marks();renderPanel();syncHash();
   if(window.matchMedia("(max-width:900px)").matches)$("#panel").scrollIntoView({behavior:reduce()?"auto":"smooth",block:"start"});}
 svg.addEventListener("pointermove",e=>{if(e.pointerType==="touch"||(drag&&drag.moved))return;const k=keyOf(e.target);const [x,y]=rel(e);
-  if(!k){const s=level==="mu"&&e.target.closest("[data-sh]");if(s)showTip(`<b>${esc(MUN.shn[s.dataset.sh]||"")}</b><span>Territorio compartido entre municipios</span>`,x,y);else hideTip();setHover(null);return;}showTip(tipFor(k),x,y);setHover(k);});
+  if(!k){const s=isMu()&&e.target.closest("[data-sh]");if(s)showTip(`<b>${esc(MUN.shn[s.dataset.sh]||"")}</b><span>Territorio compartido entre municipios</span>`,x,y);else hideTip();setHover(null);return;}showTip(tipFor(k),x,y);setHover(k);});
 svg.addEventListener("pointerleave",e=>{if(e.pointerType==="touch")return;hideTip();setHover(null);});
 svg.addEventListener("click",e=>{if(suppressClick)return;const k=keyOf(e.target);const [x,y]=rel(e);
   if(!k){hideTip();return;}
   pin(k);if(e.pointerType==="touch"||e.pointerType==="pen")showTip(tipFor(k),x,y);});
-svg.addEventListener("dblclick",e=>{if(level==="mu"){e.preventDefault();zoomAt(svgPt(e.clientX,e.clientY),2,true);return;}const k=keyOf(e.target);if(level==="eu"&&k==="ES")setLevel("es");else if(level==="es"&&k==="09")setLevel("cat");});
+svg.addEventListener("dblclick",e=>{if(isMu()){e.preventDefault();zoomAt(svgPt(e.clientX,e.clientY),2,true);return;}const k=keyOf(e.target);if(level==="eu"&&k==="ES")setLevel("es");else if(level==="es"&&k==="09")setLevel("cat");});
 svg.addEventListener("keydown",e=>{if(e.key!=="Enter"&&e.key!==" ")return;const k=keyOf(e.target);if(k){e.preventDefault();pin(k);}});
 svg.addEventListener("focusin",e=>{const k=keyOf(e.target);if(!k)return;const r=e.target.getBoundingClientRect(),b=box.getBoundingClientRect();showTip(tipFor(k),r.left+r.width/2-b.left,r.top-b.top);setHover(k);});
 svg.addEventListener("focusout",()=>{hideTip();setHover(null);});
@@ -851,7 +846,7 @@ $("#rank").addEventListener("pointerover",e=>{const b=e.target.closest("[data-k]
 $("#rank").addEventListener("pointerleave",()=>setHover(null));
 $("#onlyData").addEventListener("change",()=>{rankAll=false;renderRank();marks();});
 $("#moreBtn").addEventListener("click",()=>{rankAll=!rankAll;renderRank();marks();});
-document.addEventListener("click",e=>{const b=e.target.closest("[data-go],.lvl button,.crumbs button");if(!b)return;const l=b.dataset.go||b.dataset.l;if(l==="mu"&&b.dataset.cc)goMu(b.dataset.cc);else if(l&&l!==level)setLevel(l);});
+document.addEventListener("click",e=>{const b=e.target.closest("[data-go],.lvl button,.crumbs button");if(!b)return;const l=b.dataset.go||b.dataset.l;if(l==="mu"&&b.dataset.cc)goMu(b.dataset.cc);else if(l&&l!==level)setLevel(l,true,l==="dip"&&pinned.dip?dipBox(pinned.dip.slice(0,2)):null);else if(l==="dip"&&dipSel())openDip(null);});
 document.querySelectorAll("#segEU button").forEach(b=>b.addEventListener("click",()=>{metric=b.dataset.m;store.set("m",metric);paint();}));
 document.querySelectorAll("#segMG button").forEach(b=>b.addEventListener("click",()=>{colorBy=b.dataset.g;paint();syncHash();}));
 document.querySelectorAll("#segES button").forEach(b=>b.addEventListener("click",()=>{esMetric=b.dataset.m;store.set("em",esMetric);paint();}));
@@ -865,5 +860,5 @@ document.querySelectorAll("#segINT button").forEach(b=>b.addEventListener("click
 // ================= inicio =================
 {const s=store.get("m");if(s&&M[s])metric=s;const t=store.get("em");if(t&&ESM[t])esMetric=t;}
 const h0=parseHash(location.hash),l0=h0.l;if(h0.layer)colorBy=h0.layer;if(h0.intc)intC=h0.intc;
-setVB(VB[l0]||FULL);layerVis({es:l0==="es"?1:0,mu:l0==="mu"?1:0,cat:l0==="cat"?1:0,int:l0==="int"?1:0});setLevel(l0,false);
+setVB(VB[l0]||FULL);layerVis({es:l0==="es"?1:0,mu:l0==="mu"?1:0,dip:l0==="dip"?1:0,cat:l0==="cat"?1:0,int:l0==="int"?1:0});setLevel(l0,false);
 if(h0.key)openKey(h0.key,false);

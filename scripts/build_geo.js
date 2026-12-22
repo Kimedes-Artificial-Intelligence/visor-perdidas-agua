@@ -74,6 +74,8 @@ function encodeFeature(feature,proj){
   const meshD=(obj,skip)=>{const m=tc.mesh(mt,mt.objects[obj],(a,b)=>a!==b&&a.id!==skip&&b.id!==skip);
     return m.coordinates.map(line=>{const q=line.map(c=>P(c).map(v=>Math.round(v*100)));
       return `M${q[0][0]},${q[0][1]}l`+q.slice(1).map((p,i)=>{const dx=p[0]-q[i][0],dy=p[1]-q[i][1];return (i&&dx>=0?' ':'')+dx+(dy<0?'':',')+dy;}).join('');}).join('');};
+  // Contorno de cada provincia, para la vista Diputaciones (sin Ceuta, Melilla, territorios compartidos ni Gibraltar)
+  M.pv={};for(const f of tc.feature(mt,mt.objects.provinces).features.map(rewind)){if(+f.id>50)continue;M.pv[f.id]=encodeFeature(f,projOf(f.id+'000'));}
   M.pr=meshD('provinces','54');M.cc=meshD('autonomous_regions','20');
   // Recuadro de cada comunidad, para el zoom (Ceuta y Melilla con un margen fijo)
   const reg=tc.feature(src,src.objects.autonomous_regions).features;

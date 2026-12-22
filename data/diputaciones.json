@@ -1,0 +1,18 @@
+{
+  "nota": "Institución provincial o insular de cada provincia. Diputaciones de régimen común y forales: Constitución, art. 141, y Ley 7/1985 (LBRL), arts. 31 a 41. t: D diputación, F diputación foral, U comunidad uniprovincial (asume las funciones de la diputación, LBRL art. 40), I consejo insular, C cabildos, A ciudad autónoma.",
+  "prov": {
+    "01":["F","Diputación Foral de Álava"],"02":["D","Diputación de Albacete"],"03":["D","Diputación de Alicante"],"04":["D","Diputación de Almería"],
+    "05":["D","Diputación de Ávila"],"06":["D","Diputación de Badajoz"],"07":["I","Consells insulars de Mallorca, Menorca, Eivissa y Formentera"],"08":["D","Diputació de Barcelona"],
+    "09":["D","Diputación de Burgos"],"10":["D","Diputación de Cáceres"],"11":["D","Diputación de Cádiz"],"12":["D","Diputació de Castelló"],
+    "13":["D","Diputación de Ciudad Real"],"14":["D","Diputación de Córdoba"],"15":["D","Deputación da Coruña"],"16":["D","Diputación de Cuenca"],
+    "17":["D","Diputació de Girona"],"18":["D","Diputación de Granada"],"19":["D","Diputación de Guadalajara"],"20":["F","Diputación Foral de Gipuzkoa"],
+    "21":["D","Diputación de Huelva"],"22":["D","Diputación de Huesca"],"23":["D","Diputación de Jaén"],"24":["D","Diputación de León"],
+    "25":["D","Diputació de Lleida"],"26":["U","La Rioja"],"27":["D","Deputación de Lugo"],"28":["U","Comunidad de Madrid"],
+    "29":["D","Diputación de Málaga"],"30":["U","Región de Murcia"],"31":["U","Navarra"],"32":["D","Deputación de Ourense"],
+    "33":["U","Asturias"],"34":["D","Diputación de Palencia"],"35":["C","Cabildos de Gran Canaria, Lanzarote y Fuerteventura"],"36":["D","Deputación de Pontevedra"],
+    "37":["D","Diputación de Salamanca"],"38":["C","Cabildos de Tenerife, La Palma, La Gomera y El Hierro"],"39":["U","Cantabria"],"40":["D","Diputación de Segovia"],
+    "41":["D","Diputación de Sevilla"],"42":["D","Diputación de Soria"],"43":["D","Diputació de Tarragona"],"44":["D","Diputación de Teruel"],
+    "45":["D","Diputación de Toledo"],"46":["D","Diputació de València"],"47":["D","Diputación de Valladolid"],"48":["F","Diputación Foral de Bizkaia"],
+    "49":["D","Diputación de Zamora"],"50":["D","Diputación de Zaragoza"],"51":["A","Ciudad Autónoma de Ceuta"],"52":["A","Ciudad Autónoma de Melilla"]
+  }
+}
