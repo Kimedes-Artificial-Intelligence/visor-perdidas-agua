@@ -172,3 +172,23 @@ dl.ops2 .tag{margin-left:6px}
    Así su altura no mueve el ranking al pasar el ratón por sus filas (antes, cada vista previa cambiaba la altura de la rejilla) */
 @media (min-width:901px){.grid{align-items:stretch}.panel{contain:size;overflow-y:auto;max-height:none}}
 @media print{html.printing .panel{contain:none;overflow:visible}}
+
+/* ---- Diputaciones ---- */
+#dipLayer .dp{stroke:var(--edge);stroke-width:.8;vector-effect:non-scaling-stroke;cursor:pointer;transition:fill .2s}
+#dipLayer .dp.hov{stroke:var(--signal);stroke-width:2}
+#dipLayer .dp:focus-visible{outline:none;stroke:var(--signal);stroke-width:2.6}
+#dipLayer .dp.open{fill:none!important;pointer-events:none;stroke:var(--fg);stroke-width:2}
+#dipLayer .dp.dimmed{fill:var(--ctx)!important;stroke:var(--line)}
+#dipLayer .ccm{fill:none;stroke:var(--fg);stroke-width:1.1;stroke-opacity:.55;vector-effect:non-scaling-stroke;pointer-events:none}
+.cmp.w{grid-template-columns:104px 1fr 40px}
+.cta.back{align-self:flex-start;padding:7px 10px}
+.trio .x{overflow-wrap:anywhere}
+@media (max-width:640px){.lvl{flex-wrap:wrap}.lvl button{padding:11px 12px}.seg button{padding:11px 12px}}
+@media (prefers-reduced-motion:reduce){#dipLayer .dp{transition:none}}
+/* El buscador va encima del mapa: superpuesto tapaba Galicia y el Cantábrico */
+.mapsearch{position:relative;left:auto;top:auto;margin:10px 0 0 10px}
+.mapsearch input{font-size:16px;line-height:20px}
+.mapsearch ul{position:absolute;left:0;right:0;top:100%}
+@media (max-width:640px){.zoomctl button{width:44px;height:44px}.mapsearch{width:calc(100% - 74px)}}
+.rank.txt button{grid-template-columns:26px minmax(0,1fr) 36px 124px!important}
+.rank.txt .v{font-size:12px}

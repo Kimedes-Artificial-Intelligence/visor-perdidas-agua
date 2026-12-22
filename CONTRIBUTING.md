@@ -213,10 +213,6 @@ La vista `#internacional` solo admite fuentes oficiales con licencia abierta y g
 
 Portugal (ERSAR), Francia (SISPEA), Brasil (SNIS/SINISA) y Chile (SISS) están en `descarga_manual`; Gales, en `licencia`. Inglaterra (Environment Agency, FWG-1871) sigue el mismo patrón con su propia escala: `raw/inglaterra_ea_fugas_2024-25.psv`, `scripts/extract_ea_wrz.js` y `buildEn` en `scripts/build_int.js`.
 
-## Cambiar los pesos del índice de prioridad comercial
-
-La capa "Prioridad comercial" de la vista España por municipio es un índice calculado por Kimedes, no un dato publicado: población × pérdidas (o ausencia de dato) × fibrocemento × antigüedad de la fase EIEL × modelo de gestión. La fórmula está en `src/prioridad.js` y los pesos en `data/prioridad_pesos.json`, que se puede editar sin tocar código: tope de pérdidas, valor sin dato de cada factor, base y pendiente del fibrocemento y de la antigüedad, año de referencia y peso de cada modelo (V privado, M mixto, P municipalizado, C vecinal, O otros, N sin dato). Después, `npm run build` y `npm run reference:update`.
-
 ## Volver a extraer la EIEL de la Comunidad de Madrid
 
 La Comunidad de Madrid no está en el visor nacional de la EIEL: publica su fase 2023 en la IDEM con licencia CC BY 4.0. La red de distribución se extrae del servicio WFS, sin navegador:
